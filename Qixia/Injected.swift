@@ -19,32 +19,34 @@ enum Injected {
     return;
   }
 
-  var Q = { __qx: 1, __dark: false, __scale: 1.0 };
+  var Q = { __qx: 1, __dark: false, __scale: 1.0, __hideChrome: true };
   var observer = null;
   var scheduled = false;
 
   var BASE = [
     'html, body { background: #efe7de !important; }',
     'body, body *, textarea, input { font-family: -apple-system, "PingFang SC", "Helvetica Neue", Arial, sans-serif !important; }',
-    'body { -webkit-tap-highlight-color: transparent; }',
-    '::-webkit-scrollbar { display: none; }'
+    'body { -webkit-text-size-adjust: 100% !important; -webkit-tap-highlight-color: transparent; }',
+    '::-webkit-scrollbar { display: none !important; }',
+    '[data-qx-hidden="1"] { display: none !important; }',
+    '.qx-avatar { display: none !important; }',
+    '[data-qx-stash="1"] { transform: translateY(140%) !important; opacity: 0 !important; pointer-events: none !important; }'
   ].join('\n');
 
   var LIGHT = [
-    '.qx-bubble { background: #ffffff !important; color: #111b21 !important; border-radius: 9px !important;',
-    '  padding: 7px 11px !important; box-shadow: 0 1px 0.5px rgba(11,20,26,0.13) !important;',
-    '  max-width: 86% !important; line-height: 1.42 !important; }',
+    '.qx-bubble { background: #ffffff !important; color: #111b21 !important;',
+    '  border-radius: 10px !important; padding: 8px 12px !important;',
+    '  box-shadow: 0 1px 0.5px rgba(11,20,26,0.12) !important;',
+    '  display: inline-block !important; width: fit-content !important; max-width: 84% !important;',
+    '  line-height: 1.45 !important; margin: 3px 0 !important;',
+    '  animation: qxPop 0.22s ease-out both !important; }',
     '.qx-bubble[data-qx-side="self"] { background: #d9fdd3 !important; }',
-    '.qx-composer { background: #ffffff !important; border-radius: 22px !important; }',
-    '.qx-send { background: #008069 !important; color: #ffffff !important; border-radius: 50% !important; }',
-    '.qx-avatar { border-radius: 50% !important; }'
+    '@keyframes qxPop { from { opacity: 0; transform: translateY(6px) scale(0.99); } to { opacity: 1; transform: none; } }'
   ].join('\n');
 
   var DARK = [
     '.qx-bubble { background: #1f2c34 !important; color: #e9edef !important; box-shadow: none !important; }',
-    '.qx-bubble[data-qx-side="self"] { background: #005c4b !important; }',
-    '.qx-composer { background: #1f2c34 !important; }',
-    '.qx-send { background: #00a884 !important; }'
+    '.qx-bubble[data-qx-side="self"] { background: #005c4b !important; }'
   ].join('\n');
 
   function styleNode() {
@@ -55,10 +57,7 @@ enum Injected {
       document.head.appendChild(s);
     }
     var parts = [BASE, Q.__dark ? DARK : LIGHT];
-    if (Q.__dark) {
-      parts.push('html, body { background: #0b141a !important; }');
-      parts.push('.qx-bubble { color: #e9edef !important; }');
-    }
+    if (Q.__dark) parts.push('html, body { background: #0b141a !important; }');
     s.textContent = parts.join('\n');
   }
 
@@ -71,43 +70,128 @@ enum Injected {
     return all.length ? all[all.length - 1] : null;
   }
 
-  function sideOf(el) {
-    try {
+  function scroller() {
+    var best = null, area = 0;
+    var all = document.body.getElementsByTagName('div');
+    for (var i = 0; i < all.length; i++) {
+      var d = all[i];
+      var st = window.getComputedStyle(d);
+      var oy = st.overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && d.scrollHeight > d.clientHeight + 80) {
+        var a = d.clientWidth * d.clientHeight;
+        if (a > area) { area = a; best = d; }
+      }
+    }
+    return best;
+  }
+
+  function topBar() {
+    var vw = window.innerWidth;
+    var best = null;
+    var all = document.querySelectorAll('header, div, nav');
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
       var r = el.getBoundingClientRect();
-      var cx = r.left + r.width / 2;
-      return cx > window.innerWidth * 0.55 ? 'self' : 'other';
-    } catch (e) { return 'other'; }
+      if (r.top <= 12 && r.height > 34 && r.height < 120 && r.width > vw * 0.82) {
+        if (!best) { best = el; continue; }
+        var br = best.getBoundingClientRect();
+        if (r.height < br.height) best = el;
+      }
+    }
+    return best;
+  }
+
+  function hideChrome() {
+    try {
+      if (!Q.__hideChrome) {
+        var marked = document.querySelectorAll('[data-qx-hidden="1"], [data-qx-stash="1"]');
+        for (var i = 0; i < marked.length; i++) {
+          marked[i].removeAttribute('data-qx-hidden');
+          marked[i].removeAttribute('data-qx-stash');
+        }
+        return;
+      }
+
+      var bar = topBar();
+      if (bar) bar.setAttribute('data-qx-hidden', '1');
+
+      var texts = document.querySelectorAll('div, p, span');
+      for (var j = 0; j < texts.length; j++) {
+        var t = (texts[j].innerText || '').trim();
+        if (t.length < 30 && /内容由\s*AI\s*生成/.test(t)) {
+          texts[j].setAttribute('data-qx-hidden', '1');
+        }
+      }
+
+      var box = inputBox();
+      if (box) {
+        var p = box;
+        for (var k = 0; k < 4 && p.parentElement; k++) {
+          p = p.parentElement;
+          var rr = p.getBoundingClientRect();
+          if (rr.height < 200 && rr.width > window.innerWidth * 0.7) {
+            p.setAttribute('data-qx-stash', '1');
+            break;
+          }
+        }
+      }
+
+      var imgs = document.querySelectorAll('img');
+      for (var m = 0; m < imgs.length; m++) {
+        var ir = imgs[m].getBoundingClientRect();
+        if (ir.width > 0 && ir.width < 56) imgs[m].classList.add('qx-avatar');
+      }
+    } catch (e) {}
+  }
+
+  function rows() {
+    var sc = scroller();
+    if (!sc) return [];
+    var out = [];
+    for (var i = 0; i < sc.children.length; i++) {
+      var el = sc.children[i];
+      var r = el.getBoundingClientRect();
+      if (r.height > 14 && (el.innerText || '').trim().length > 0) out.push(el);
+    }
+    return out;
+  }
+
+  function leafText(row) {
+    var best = null, bestLen = 0;
+    var all = row.querySelectorAll('p, div, span, li');
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el.children.length > 1) continue;
+      var t = (el.innerText || '').trim();
+      if (!t) continue;
+      var r = el.getBoundingClientRect();
+      if (r.width < 48 || r.height < 14) continue;
+      if (t.length > bestLen) { bestLen = t.length; best = el; }
+    }
+    if (!best) best = row;
+    return best;
   }
 
   function tagBubbles() {
-    var markdown = [];
-    var nodes = document.querySelectorAll('[class*="markdown"], [class*="message"], [class*="bubble"]');
-    for (var i = 0; i < nodes.length; i++) {
-      var n = nodes[i];
-      var isLeaf = true;
-      var inner = n.querySelectorAll('[class*="markdown"]');
-      if (inner.length) isLeaf = false;
-      if (isLeaf) markdown.push(n);
+    var list = rows();
+    var tagged = [];
+    for (var i = 0; i < list.length; i++) {
+      var row = list[i];
+      var leaf = leafText(row);
+      if (!leaf) continue;
+      if (leaf.classList.contains('qx-bubble')) { tagged.push(leaf); continue; }
+      var r = leaf.getBoundingClientRect();
+      var cx = r.left + r.width / 2;
+      var side = cx > window.innerWidth * 0.55 ? 'self' : 'other';
+      leaf.classList.add('qx-bubble');
+      leaf.setAttribute('data-qx-side', side);
+      tagged.push(leaf);
     }
-    for (var j = 0; j < markdown.length; j++) {
-      var m = markdown[j];
-      if (m.closest('.qx-bubble')) continue;
-      var text = (m.textContent || '').trim();
-      if (text.length < 2) continue;
-      m.classList.add('qx-bubble');
-      m.setAttribute('data-qx-side', sideOf(m));
-    }
-
-    var box = inputBox();
-    if (box) {
-      var wrap = box.parentElement;
-      for (var k = 0; k < 3 && wrap; k++) {
-        if (wrap.getBoundingClientRect().height < 90) {
-          wrap.classList.add('qx-composer');
-          break;
-        }
-        wrap = wrap.parentElement;
-      }
+    var old = document.querySelectorAll('.qx-bubble');
+    for (var k = 0; k < old.length; k++) {
+      var still = false;
+      for (var n = 0; n < tagged.length; n++) { if (old[k] === tagged[n]) { still = true; break; } }
+      if (!still) { old[k].classList.remove('qx-bubble'); old[k].removeAttribute('data-qx-side'); }
     }
   }
 
@@ -116,8 +200,9 @@ enum Injected {
     scheduled = true;
     setTimeout(function () {
       scheduled = false;
+      try { hideChrome(); } catch (e) {}
       try { tagBubbles(); } catch (e) {}
-    }, 260);
+    }, 240);
   }
 
   Q.theme = function (dark, scale) {
@@ -125,6 +210,13 @@ enum Injected {
     Q.__scale = scale || 1.0;
     document.documentElement.style.webkitTextSizeAdjust = (Q.__scale * 100) + '%';
     styleNode();
+    hideChrome();
+    tagBubbles();
+  };
+
+  Q.setHideChrome = function (on) {
+    Q.__hideChrome = !!on;
+    hideChrome();
     tagBubbles();
   };
 
@@ -149,16 +241,16 @@ enum Injected {
   Q.send = function () {
     var btn = document.querySelector('button[type="submit"]');
     if (!btn) {
-      var box = inputBox();
-      var scope = box ? box.closest('div') : null;
-      var guess = [];
       var all = document.querySelectorAll('button, [role="button"], div[role="button"]');
+      var guess = [];
       for (var i = 0; i < all.length; i++) {
         var b = all[i];
         var label = (b.getAttribute('aria-label') || b.getAttribute('title') || '') + '';
         if (/发送|send/i.test(label)) { btn = b; break; }
         var r = b.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0 && r.width < 70 && r.height < 70) guess.push([b, r]);
+        if (r.width > 0 && r.height > 0 && r.width < 80 && r.height < 80 && r.top > window.innerHeight * 0.45) {
+          guess.push([b, r]);
+        }
       }
       if (!btn && guess.length) {
         var best = null, bestY = -1;
@@ -167,12 +259,8 @@ enum Injected {
         }
         btn = best;
       }
-      if (btn) btn.classList.add('qx-send');
     }
-    if (btn) {
-      btn.click();
-      return true;
-    }
+    if (btn) { btn.click(); return true; }
     var el = inputBox();
     if (el) {
       el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
@@ -181,13 +269,9 @@ enum Injected {
     return false;
   };
 
-  Q.dom = function () {
-    var box = inputBox();
-    return {
-      input: box ? (box.tagName + '.' + box.className) : null,
-      bubbles: document.querySelectorAll('.qx-bubble').length,
-      url: location.href
-    };
+  Q.scrollBottom = function () {
+    var sc = scroller();
+    if (sc) sc.scrollTop = sc.scrollHeight;
   };
 
   Q.status = function () {
@@ -217,6 +301,7 @@ enum Injected {
       elementCount: document.querySelectorAll('*').length,
       scripts: document.querySelectorAll('script').length,
       hasInput: !!inputBox(),
+      bubbles: document.querySelectorAll('.qx-bubble').length,
       errors: (window.__qxErrors || []).slice(0, 10),
       ua: navigator.userAgent
     }, null, 1);
@@ -224,11 +309,21 @@ enum Injected {
 
   window.qixia = Q;
   styleNode();
+  hideChrome();
   tagBubbles();
+
+  document.addEventListener('keydown', function (e) {
+    if (!Q.__hideChrome) return;
+    if (e.key === 'Enter' && !e.shiftKey && e.target && e.target.tagName === 'TEXTAREA') {
+      e.preventDefault();
+      Q.send();
+    }
+  }, true);
 
   if (window.MutationObserver) {
     observer = new MutationObserver(function () { scheduleTag(); });
     observer.observe(document.body, { childList: true, subtree: true });
+    setTimeout(function () { scheduleTag(); }, 800);
   }
 })();
 """#

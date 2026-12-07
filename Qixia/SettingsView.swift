@@ -4,6 +4,7 @@ struct SettingsView: View {
     @ObservedObject var store: CardStore
     @ObservedObject var web: WebController
     @Binding var fontScale: Double
+    @Binding var hideChrome: Bool
     var showToast: (String) -> Void
     @Binding var showDiag: Bool
 
@@ -78,6 +79,11 @@ struct SettingsView: View {
                     }
                     Text("当前 \(Int(fontScale * 100))%")
                         .font(.caption)
+                        .foregroundColor(.secondary)
+
+                    Toggle("隐藏网页自带顶栏与输入框", isOn: $hideChrome)
+                    Text("关掉这个，DeepSeek 的原始顶栏和输入框会露出来，用来排查发送失灵。")
+                        .font(.footnote)
                         .foregroundColor(.secondary)
                 }
 

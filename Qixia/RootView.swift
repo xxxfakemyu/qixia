@@ -59,13 +59,21 @@ final class WebController: ObservableObject {
         run("window.qixia && window.qixia.theme(\(dark ? "true" : "false"), \(scale));")
     }
 
+    func setHideChrome(_ on: Bool) {
+        run("window.qixia && window.qixia.setHideChrome(\(on ? "true" : "false"));")
+    }
+
     func fill(_ text: String) {
         let payload = Injected.jsString(text)
         run("window.qixia && window.qixia.fill(\(payload));")
     }
 
     func send() {
-        run("window.qixia && window.qixia.send();")
+        run("window.qixia && window.qixia.send();") { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                self.run("window.qixia && window.qixia.scrollBottom();")
+            }
+        }
     }
 
     func fillAndSend(_ text: String, delay: Double = 0.7) {
@@ -81,7 +89,7 @@ final class WebController: ObservableObject {
                 self.isLoading = false
                 guard let status = result as? String else { return }
                 if status.contains("blank") || status == "no-qixia" {
-                    self.run("window.qixia ? window.qixia.diagSummary() : '注入失败：网页里没有 qixia 对象'") { summary in
+                    self.run("window.qixia ? window.qixia.diagSummary() : '注入失败'") { summary in
                         DispatchQueue.main.async {
                             let detail = (summary as? String) ?? "无"
                             self.errorText = "网页是空的。\n\(detail)"
@@ -109,65 +117,66 @@ final class WebController: ObservableObject {
 struct RootView: View {
     @StateObject private var store = CardStore()
     @StateObject private var web = WebController()
+
+    @State private var draft = ""
+    @State private var sending = false
     @State private var showSettings = false
     @State private var showDiag = false
-    @AppStorage("qx.fontScale") private var fontScale: Double = 1.0
     @State private var toast: String?
+
+    @AppStorage("qx.fontScale") private var fontScale: Double = 1.0
+    @AppStorage("qx.hideChrome") private var hideChrome: Bool = true
 
     private var card: PersonaCard { store.current }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            Color(hex: 0xEFE7DE).ignoresSafeArea()
+        VStack(spacing: 0) {
+            header
+            ZStack {
+                WebView(controller: web)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            VStack(spacing: 0) {
-                header
-                ZStack {
-                    WebView(controller: web)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color(hex: 0xEFE7DE))
-
-                    if web.isLoading {
-                        VStack(spacing: 10) {
-                            ProgressView()
-                            Text("正在加载网页 \(Int(web.progress * 100))%")
-                                .font(.system(size: 12))
-                                .foregroundColor(.secondary)
-                        }
-                        .padding(18)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.92)))
+                if web.isLoading {
+                    VStack(spacing: 10) {
+                        ProgressView()
+                        Text("正在加载 \(Int(web.progress * 100))%")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
                     }
+                    .padding(18)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.92)))
+                }
 
-                    if let err = web.errorText {
-                        VStack(spacing: 12) {
-                            Image(systemName: "exclamationmark.triangle")
-                                .font(.system(size: 26))
-                                .foregroundColor(Color(hex: 0xB8860B))
-                            Text(err)
-                                .font(.system(size: 13))
-                                .multilineTextAlignment(.center)
-                                .foregroundColor(.primary)
-                            Button("试一下登录页") { web.loadSignIn() }
-                                .font(.system(size: 12))
-                                .foregroundColor(Color(hex: 0x008069))
-                            HStack(spacing: 10) {
-                                Button("重试") { web.reload() }
-                                    .buttonStyle(.bordered)
-                                Button("诊断") {
-                                    web.makeDiagnostics()
-                                    showDiag = true
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .tint(Color(hex: 0x008069))
+                if let err = web.errorText {
+                    VStack(spacing: 12) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.system(size: 26))
+                            .foregroundColor(Color(hex: 0xB8860B))
+                        Text(err)
+                            .font(.system(size: 13))
+                            .multilineTextAlignment(.center)
+                            .foregroundColor(.primary)
+                        Button("重试") { web.reload() }
+                            .buttonStyle(.bordered)
+                        HStack(spacing: 10) {
+                            Button("登录页") { web.loadSignIn() }
+                            Button("诊断") {
+                                web.makeDiagnostics()
+                                showDiag = true
                             }
                         }
-                        .padding(18)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(Color.white))
-                        .padding(30)
+                        .font(.system(size: 12))
                     }
+                    .padding(18)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(Color.white))
+                    .padding(30)
                 }
             }
 
+            composer
+        }
+        .background(Color(hex: 0xEFE7DE))
+        .overlay(alignment: .top) {
             if let toast = toast {
                 Text(toast)
                     .font(.system(size: 13, weight: .medium))
@@ -176,12 +185,19 @@ struct RootView: View {
                     .padding(.vertical, 8)
                     .background(Capsule().fill(Color.black.opacity(0.72)))
                     .padding(.top, 4)
-                    .transition(.opacity)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .preferredColorScheme(.light)
+        .onAppear {
+            web.setHideChrome(hideChrome)
+            web.applyTheme(dark: false, scale: fontScale)
+        }
+        .onChange(of: hideChrome) { on in
+            web.setHideChrome(on)
+        }
         .sheet(isPresented: $showSettings) {
-            SettingsView(store: store, web: web, fontScale: $fontScale, showToast: showToast, showDiag: $showDiag)
+            SettingsView(store: store, web: web, fontScale: $fontScale, hideChrome: $hideChrome, showToast: showToast, showDiag: $showDiag)
         }
         .sheet(isPresented: $showDiag) {
             NavigationView {
@@ -216,6 +232,7 @@ struct RootView: View {
                     .font(.system(size: 11))
                     .foregroundColor(.white.opacity(0.75))
             }
+            .animation(.easeInOut(duration: 0.25), value: card.name)
 
             Spacer()
 
@@ -243,20 +260,63 @@ struct RootView: View {
         .background(Color(hex: 0x008069).ignoresSafeArea(edges: .top))
     }
 
+    private var composer: some View {
+        HStack(spacing: 8) {
+            TextField("输入消息…", text: $draft, onCommit: sendDraft)
+                .textFieldStyle(PlainTextFieldStyle())
+                .font(.system(size: 15))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Capsule().fill(Color.white))
+                .overlay(Capsule().stroke(Color.black.opacity(0.06), lineWidth: 0.5))
+                .submitLabel(.send)
+
+            Button(action: sendDraft) {
+                ZStack {
+                    Circle()
+                        .fill(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                              ? Color(hex: 0xBFC9C6)
+                              : Color(hex: 0x008069))
+                        .frame(width: 38, height: 38)
+                    Image(systemName: "paperplane.fill")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.white)
+                }
+                .scaleEffect(sending ? 0.86 : 1.0)
+                .animation(.spring(response: 0.25, dampingFraction: 0.6), value: sending)
+            }
+            .buttonStyle(PlainButtonStyle())
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Color(hex: 0xEFE7DE).ignoresSafeArea(edges: .bottom))
+    }
+
+    private func sendDraft() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        draft = ""
+        sending = true
+        web.fillAndSend(text, delay: 0.5)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            sending = false
+        }
+    }
+
     private func openChat() {
         let opening = store.openingText().trimmingCharacters(in: .whitespacesAndNewlines)
         guard !opening.isEmpty else {
             showToast("这张卡还没写开场，先去设置里编辑")
             return
         }
-        web.fillAndSend(opening)
+        web.fillAndSend(opening, delay: 0.8)
         showToast("已铺好开场")
     }
 
     private func showToast(_ text: String) {
-        withAnimation { toast = text }
+        withAnimation(.easeOut(duration: 0.2)) { toast = text }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
-            withAnimation { toast = nil }
+            withAnimation(.easeIn(duration: 0.2)) { toast = nil }
         }
     }
 }
