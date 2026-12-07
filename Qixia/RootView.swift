@@ -122,14 +122,12 @@ struct RootView: View {
     @StateObject private var store = CardStore()
     @StateObject private var web = WebController()
 
-    @State private var draft = ""
-    @State private var sending = false
     @State private var showSettings = false
     @State private var showDiag = false
     @State private var toast: String?
 
     @AppStorage("qx.fontScale") private var fontScale: Double = 1.0
-    @AppStorage("qx.hideChrome") private var hideChrome: Bool = true
+    @AppStorage("qx.hideChrome") private var hideChrome: Bool = false
 
     private var card: PersonaCard { store.current }
 
@@ -176,8 +174,6 @@ struct RootView: View {
                     .padding(30)
                 }
             }
-
-            composer
         }
         .background(Color(hex: 0xEFE7DE))
         .overlay(alignment: .top) {
@@ -271,56 +267,6 @@ struct RootView: View {
         .padding(.top, 6)
         .padding(.bottom, 8)
         .background(Color(hex: 0x008069).ignoresSafeArea(edges: .top))
-    }
-
-    private var composer: some View {
-        HStack(spacing: 8) {
-            TextField("输入消息…", text: $draft, onCommit: sendDraft)
-                .textFieldStyle(PlainTextFieldStyle())
-                .font(.system(size: 15))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(Capsule().fill(Color.white))
-                .overlay(Capsule().stroke(Color.black.opacity(0.06), lineWidth: 0.5))
-                .submitLabel(.send)
-
-            Button(action: sendDraft) {
-                ZStack {
-                    Circle()
-                        .fill(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                              ? Color(hex: 0xBFC9C6)
-                              : Color(hex: 0x008069))
-                        .frame(width: 38, height: 38)
-                    Image(systemName: "paperplane.fill")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(.white)
-                }
-                .scaleEffect(sending ? 0.86 : 1.0)
-                .animation(.spring(response: 0.25, dampingFraction: 0.6), value: sending)
-            }
-            .buttonStyle(PlainButtonStyle())
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(Color(hex: 0xEFE7DE).ignoresSafeArea(edges: .bottom))
-    }
-
-    private func sendDraft() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        draft = ""
-        sending = true
-        web.fillAndSend(text, delay: 0.4)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            sending = false
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
-            web.run("window.qixia ? String(window.qixia.__lastSendOk) : 'nil'") { result in
-                if let value = result as? String, value == "false" {
-                    self.showToast("没发出去，已自动打开网页输入框，手动按一下发送")
-                }
-            }
-        }
     }
 
     private func openChat() {

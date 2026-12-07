@@ -19,7 +19,7 @@ enum Injected {
     return;
   }
 
-  var Q = { __qx: 1, __dark: false, __scale: 1.0, __hideChrome: true, __menu: null, __sendBtn: null, __sending: false, __lastSendOk: null };
+  var Q = { __qx: 1, __dark: false, __scale: 1.0, __hideChrome: false, __menu: null, __sendBtn: null, __sending: false, __lastSendOk: null };
   var observer = null;
   var scheduled = false;
 
@@ -41,6 +41,9 @@ enum Injected {
     '  line-height: 1.45 !important; margin: 3px 0 !important;',
     '  animation: qxPop 0.22s ease-out both !important; }',
     '.qx-bubble[data-qx-side="self"] { background: #d9fdd3 !important; }',
+    '[data-qx-green="1"] { background: #008069 !important; box-shadow: none !important; }',
+    '[data-qx-green="1"] * { color: #ffffff !important; fill: #ffffff !important; }',
+    '[data-qx-green="1"] svg { filter: brightness(0) invert(1) !important; }',
     '@keyframes qxPop { from { opacity: 0; transform: translateY(6px) scale(0.99); } to { opacity: 1; transform: none; } }'
   ].join('\n');
 
@@ -138,6 +141,14 @@ enum Injected {
 
   function hideChrome() {
     try {
+      var bar = topBar();
+      if (bar) {
+        rememberMenu(bar);
+        bar.setAttribute('data-qx-green', '1');
+        if (Q.__hideChrome) bar.setAttribute('data-qx-hidden', '1');
+        else bar.removeAttribute('data-qx-hidden');
+      }
+
       if (!Q.__hideChrome) {
         Q.__sendBtn = null;
         var marked = document.querySelectorAll('[data-qx-hidden="1"], [data-qx-nocomposer="1"]');
@@ -146,12 +157,6 @@ enum Injected {
           marked[i].removeAttribute('data-qx-nocomposer');
         }
         return;
-      }
-
-      var bar = topBar();
-      if (bar) {
-        rememberMenu(bar);
-        bar.setAttribute('data-qx-hidden', '1');
       }
 
       var texts = document.querySelectorAll('div, p, span');
