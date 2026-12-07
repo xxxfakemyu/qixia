@@ -19,7 +19,7 @@ enum Injected {
     return;
   }
 
-  var Q = { __qx: 1, __dark: false, __scale: 1.0, __hideChrome: true };
+  var Q = { __qx: 1, __dark: false, __scale: 1.0, __hideChrome: true, __menu: null };
   var observer = null;
   var scheduled = false;
 
@@ -29,8 +29,8 @@ enum Injected {
     'body { -webkit-text-size-adjust: 100% !important; -webkit-tap-highlight-color: transparent; }',
     '::-webkit-scrollbar { display: none !important; }',
     '[data-qx-hidden="1"] { display: none !important; }',
-    '.qx-avatar { display: none !important; }',
-    '[data-qx-stash="1"] { transform: translateY(140%) !important; opacity: 0 !important; pointer-events: none !important; }'
+    '[data-qx-nocomposer="1"] { display: none !important; }',
+    '.qx-avatar { display: none !important; }'
   ].join('\n');
 
   var LIGHT = [
@@ -94,26 +94,64 @@ enum Injected {
       var r = el.getBoundingClientRect();
       if (r.top <= 12 && r.height > 34 && r.height < 120 && r.width > vw * 0.82) {
         if (!best) { best = el; continue; }
-        var br = best.getBoundingClientRect();
-        if (r.height < br.height) best = el;
+        if (r.height < best.getBoundingClientRect().height) best = el;
       }
     }
     return best;
   }
 
+  function rememberMenu(bar) {
+    if (!bar || Q.__menu) return;
+    var cs = bar.querySelectorAll('button, [role="button"], div[role="button"]');
+    var list = [];
+    for (var i = 0; i < cs.length; i++) {
+      var r = cs[i].getBoundingClientRect();
+      if (r.width > 0 && r.left < window.innerWidth * 0.4) {
+        list.push({ el: cs[i], left: r.left });
+      }
+    }
+    if (!list.length && cs.length) {
+      for (var j = 0; j < cs.length; j++) list.push({ el: cs[j], left: window.innerWidth });
+    }
+    list.sort(function (a, b) { return a.left - b.left; });
+    Q.__menu = list.length ? list[0].el : null;
+  }
+
+  function hideComposer() {
+    var box = inputBox();
+    if (!box) return;
+    var p = box;
+    var best = null;
+    for (var k = 0; k < 6 && p.parentElement; k++) {
+      p = p.parentElement;
+      var st = window.getComputedStyle(p);
+      var r = p.getBoundingClientRect();
+      if (r.width < window.innerWidth * 0.6) continue;
+      if (st.position === 'fixed' || st.position === 'sticky' || st.position === 'absolute') {
+        best = p;
+        break;
+      }
+      if (r.height < 320 && r.height > 60) best = p;
+    }
+    if (best) best.setAttribute('data-qx-nocomposer', '1');
+  }
+
   function hideChrome() {
     try {
       if (!Q.__hideChrome) {
-        var marked = document.querySelectorAll('[data-qx-hidden="1"], [data-qx-stash="1"]');
+        var marked = document.querySelectorAll('[data-qx-hidden="1"], [data-qx-nocomposer="1"]');
         for (var i = 0; i < marked.length; i++) {
           marked[i].removeAttribute('data-qx-hidden');
-          marked[i].removeAttribute('data-qx-stash');
+          marked[i].removeAttribute('data-qx-nocomposer');
         }
         return;
       }
 
       var bar = topBar();
-      if (bar) bar.setAttribute('data-qx-hidden', '1');
+      if (bar) {
+        rememberMenu(bar);
+        bar.setAttribute('data-qx-hidden', '1');
+      }
 
       var texts = document.querySelectorAll('div, p, span');
       for (var j = 0; j < texts.length; j++) {
@@ -123,18 +161,7 @@ enum Injected {
         }
       }
 
-      var box = inputBox();
-      if (box) {
-        var p = box;
-        for (var k = 0; k < 4 && p.parentElement; k++) {
-          p = p.parentElement;
-          var rr = p.getBoundingClientRect();
-          if (rr.height < 200 && rr.width > window.innerWidth * 0.7) {
-            p.setAttribute('data-qx-stash', '1');
-            break;
-          }
-        }
-      }
+      hideComposer();
 
       var imgs = document.querySelectorAll('img');
       for (var m = 0; m < imgs.length; m++) {
@@ -176,15 +203,13 @@ enum Injected {
     var list = rows();
     var tagged = [];
     for (var i = 0; i < list.length; i++) {
-      var row = list[i];
-      var leaf = leafText(row);
+      var leaf = leafText(list[i]);
       if (!leaf) continue;
       if (leaf.classList.contains('qx-bubble')) { tagged.push(leaf); continue; }
       var r = leaf.getBoundingClientRect();
       var cx = r.left + r.width / 2;
-      var side = cx > window.innerWidth * 0.55 ? 'self' : 'other';
       leaf.classList.add('qx-bubble');
-      leaf.setAttribute('data-qx-side', side);
+      leaf.setAttribute('data-qx-side', cx > window.innerWidth * 0.55 ? 'self' : 'other');
       tagged.push(leaf);
     }
     var old = document.querySelectorAll('.qx-bubble');
@@ -195,29 +220,58 @@ enum Injected {
     }
   }
 
-  function scheduleTag() {
-    if (scheduled) return;
-    scheduled = true;
-    setTimeout(function () {
-      scheduled = false;
-      try { hideChrome(); } catch (e) {}
-      try { tagBubbles(); } catch (e) {}
-    }, 240);
+  function composerButtons() {
+    var box = inputBox();
+    var out = [];
+    if (!box) return out;
+    var p = box;
+    var container = null;
+    for (var k = 0; k < 6 && p.parentElement; k++) {
+      p = p.parentElement;
+      var r = p.getBoundingClientRect();
+      if (r.width > window.innerWidth * 0.6) { container = p; if (r.height < 240) break; }
+    }
+    if (!container) return out;
+    var btns = container.querySelectorAll('button, [role="button"], div[role="button"]');
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      if (b.tagName === 'INPUT') continue;
+      if (b.querySelector('input[type="file"]')) continue;
+      var lab = (b.getAttribute('aria-label') || b.getAttribute('title') || '') + '';
+      if (/attach|upload|file|附件|上传|图片|相册/i.test(lab)) continue;
+      var br = b.getBoundingClientRect();
+      if (br.width > 0 && br.height > 0 && br.width < 90 && br.height < 90) {
+        out.push({ el: b, right: br.right, top: br.top });
+      }
+    }
+    out.sort(function (a, b) { return b.right - a.right; });
+    return out;
   }
 
-  Q.theme = function (dark, scale) {
-    Q.__dark = !!dark;
-    Q.__scale = scale || 1.0;
-    document.documentElement.style.webkitTextSizeAdjust = (Q.__scale * 100) + '%';
-    styleNode();
-    hideChrome();
-    tagBubbles();
-  };
+  function clearCheck(text) {
+    var box = inputBox();
+    if (!box) return false;
+    var v = box.tagName === 'TEXTAREA' ? (box.value || '') : (box.textContent || '');
+    return v.trim().length === 0 || v !== text;
+  }
 
-  Q.setHideChrome = function (on) {
-    Q.__hideChrome = !!on;
-    hideChrome();
-    tagBubbles();
+  Q.send = function () {
+    var box = inputBox();
+    if (!box) return false;
+    var text = box.tagName === 'TEXTAREA' ? (box.value || '') : (box.textContent || '');
+    var cands = composerButtons();
+    if (cands.length) {
+      cands[0].el.click();
+      setTimeout(function () {
+        if (!clearCheck(text)) {
+          var el = inputBox();
+          if (el) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+        }
+      }, 320);
+      return true;
+    }
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+    return true;
   };
 
   Q.fill = function (text) {
@@ -238,40 +292,36 @@ enum Injected {
     return true;
   };
 
-  Q.send = function () {
-    var btn = document.querySelector('button[type="submit"]');
-    if (!btn) {
-      var all = document.querySelectorAll('button, [role="button"], div[role="button"]');
-      var guess = [];
-      for (var i = 0; i < all.length; i++) {
-        var b = all[i];
-        var label = (b.getAttribute('aria-label') || b.getAttribute('title') || '') + '';
-        if (/发送|send/i.test(label)) { btn = b; break; }
-        var r = b.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0 && r.width < 80 && r.height < 80 && r.top > window.innerHeight * 0.45) {
-          guess.push([b, r]);
-        }
-      }
-      if (!btn && guess.length) {
-        var best = null, bestY = -1;
-        for (var g = 0; g < guess.length; g++) {
-          if (guess[g][1].top > bestY) { bestY = guess[g][1].top; best = guess[g][0]; }
-        }
-        btn = best;
-      }
-    }
-    if (btn) { btn.click(); return true; }
-    var el = inputBox();
-    if (el) {
-      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-      return true;
-    }
-    return false;
-  };
-
   Q.scrollBottom = function () {
     var sc = scroller();
     if (sc) sc.scrollTop = sc.scrollHeight;
+  };
+
+  Q.openHistory = function () {
+    try {
+      if (Q.__menu) { Q.__menu.click(); return true; }
+      var bar = document.querySelector('[data-qx-hidden="1"]');
+      if (bar) {
+        var cs = bar.querySelectorAll('button, [role="button"], div[role="button"]');
+        if (cs.length) { cs[0].click(); return true; }
+      }
+    } catch (e) {}
+    return false;
+  };
+
+  Q.resume = function () {
+    try {
+      var path = location.pathname || '';
+      if (/\/a\/chat\/s\//.test(path)) {
+        localStorage.setItem('qx.lastChat', location.href);
+        return;
+      }
+      var last = localStorage.getItem('qx.lastChat');
+      if (last && (path === '/' || path === '') && !sessionStorage.getItem('qx.resumed')) {
+        sessionStorage.setItem('qx.resumed', '1');
+        location.replace(last);
+      }
+    } catch (e) {}
   };
 
   Q.status = function () {
@@ -299,9 +349,9 @@ enum Injected {
       bodyLen: body ? (body.innerText || '').length : -1,
       bodyText: body ? (body.innerText || '').slice(0, 500) : '',
       elementCount: document.querySelectorAll('*').length,
-      scripts: document.querySelectorAll('script').length,
       hasInput: !!inputBox(),
       bubbles: document.querySelectorAll('.qx-bubble').length,
+      menu: Q.__menu ? 'yes' : 'no',
       errors: (window.__qxErrors || []).slice(0, 10),
       ua: navigator.userAgent
     }, null, 1);
@@ -311,6 +361,7 @@ enum Injected {
   styleNode();
   hideChrome();
   tagBubbles();
+  Q.resume();
 
   document.addEventListener('keydown', function (e) {
     if (!Q.__hideChrome) return;
@@ -323,7 +374,17 @@ enum Injected {
   if (window.MutationObserver) {
     observer = new MutationObserver(function () { scheduleTag(); });
     observer.observe(document.body, { childList: true, subtree: true });
-    setTimeout(function () { scheduleTag(); }, 800);
+  }
+
+  function scheduleTag() {
+    if (scheduled) return;
+    scheduled = true;
+    setTimeout(function () {
+      scheduled = false;
+      try { hideChrome(); } catch (e) {}
+      try { tagBubbles(); } catch (e) {}
+      try { Q.resume(); } catch (e) {}
+    }, 240);
   }
 })();
 """#

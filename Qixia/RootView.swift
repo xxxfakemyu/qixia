@@ -63,6 +63,10 @@ final class WebController: ObservableObject {
         run("window.qixia && window.qixia.setHideChrome(\(on ? "true" : "false"));")
     }
 
+    func openHistory() {
+        run("window.qixia && window.qixia.openHistory();")
+    }
+
     func fill(_ text: String) {
         let payload = Injected.jsString(text)
         run("window.qixia && window.qixia.fill(\(payload));")
@@ -214,7 +218,16 @@ struct RootView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
+            Button {
+                web.openHistory()
+            } label: {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundColor(.white)
+                    .frame(width: 34, height: 34)
+            }
+
             ZStack {
                 Circle()
                     .fill(Color.white.opacity(0.22))
