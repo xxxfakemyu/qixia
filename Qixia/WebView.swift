@@ -25,7 +25,6 @@ struct WebView: UIViewRepresentable {
         config.defaultWebpagePreferences.allowsContentJavaScript = true
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.preferences.setValue(true, forKey: "javaScriptEnabled")
-        config.customUserAgent = Self.safariUA
 
         let content = WKUserContentController()
         content.addUserScript(WKUserScript(source: Self.errorCatcher,
@@ -34,6 +33,7 @@ struct WebView: UIViewRepresentable {
         config.userContentController = content
 
         let wv = WKWebView(frame: .zero, configuration: config)
+        wv.customUserAgent = Self.safariUA
         wv.navigationDelegate = context.coordinator
         wv.uiDelegate = context.coordinator
         wv.allowsBackForwardNavigationGestures = true

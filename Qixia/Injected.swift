@@ -198,6 +198,15 @@ enum Injected {
     return 'ok:len=' + len + ':input=' + (input ? input.tagName : 'none');
   };
 
+  Q.diagSummary = function () {
+    var body = document.body;
+    var errs = window.__qxErrors || [];
+    return '文字长度=' + (body ? (body.innerText || '').replace(/\s+/g, '').length : -1) +
+      ' 元素=' + document.querySelectorAll('*').length +
+      ' 脚本=' + document.querySelectorAll('script').length +
+      ' 错误=' + (errs.length ? errs[0].slice(0, 110) : '无');
+  };
+
   Q.diag = function () {
     var body = document.body;
     return JSON.stringify({

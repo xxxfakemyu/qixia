@@ -79,8 +79,14 @@ final class WebController: ObservableObject {
         run("window.qixia ? window.qixia.status() : 'no-qixia'") { result in
             DispatchQueue.main.async {
                 self.isLoading = false
-                if let status = result as? String, status.contains("blank") {
-                    self.errorText = "网页打开了但内容是空的，点诊断看看发生了什么。"
+                guard let status = result as? String else { return }
+                if status.contains("blank") || status == "no-qixia" {
+                    self.run("window.qixia ? window.qixia.diagSummary() : '注入失败：网页里没有 qixia 对象'") { summary in
+                        DispatchQueue.main.async {
+                            let detail = (summary as? String) ?? "无"
+                            self.errorText = "网页是空的。\n\(detail)"
+                        }
+                    }
                 }
             }
         }
@@ -118,6 +124,7 @@ struct RootView: View {
                 header
                 ZStack {
                     WebView(controller: web)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color(hex: 0xEFE7DE))
 
                     if web.isLoading {
