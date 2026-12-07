@@ -190,6 +190,29 @@ enum Injected {
     };
   };
 
+  Q.status = function () {
+    var body = document.body;
+    var len = body ? (body.innerText || '').replace(/\s+/g, '').length : 0;
+    var input = inputBox();
+    if (len < 8 && !input) return 'blank:len=' + len;
+    return 'ok:len=' + len + ':input=' + (input ? input.tagName : 'none');
+  };
+
+  Q.diag = function () {
+    var body = document.body;
+    return JSON.stringify({
+      url: location.href,
+      title: document.title,
+      bodyLen: body ? (body.innerText || '').length : -1,
+      bodyText: body ? (body.innerText || '').slice(0, 500) : '',
+      elementCount: document.querySelectorAll('*').length,
+      scripts: document.querySelectorAll('script').length,
+      hasInput: !!inputBox(),
+      errors: (window.__qxErrors || []).slice(0, 10),
+      ua: navigator.userAgent
+    }, null, 1);
+  };
+
   window.qixia = Q;
   styleNode();
   tagBubbles();

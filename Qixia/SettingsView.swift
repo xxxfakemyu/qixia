@@ -5,6 +5,7 @@ struct SettingsView: View {
     @ObservedObject var web: WebController
     @Binding var fontScale: Double
     var showToast: (String) -> Void
+    @Binding var showDiag: Bool
 
     @Environment(\.presentationMode) var presentation
     @State private var editing: PersonaCard?
@@ -93,6 +94,16 @@ struct SettingsView: View {
                         showToast("已清空输入框")
                     } label: {
                         Label("清空输入框", systemImage: "xmark.circle")
+                    }
+
+                    Button {
+                        web.makeDiagnostics()
+                        presentation.wrappedValue.dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                            showDiag = true
+                        }
+                    } label: {
+                        Label("网页诊断", systemImage: "stethoscope")
                     }
                 }
 
