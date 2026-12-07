@@ -15,18 +15,27 @@ struct SettingsView: View {
             List {
                 Section(header: Text("当前人设")) {
                     ForEach(Array(store.cards.enumerated()), id: \.element.id) { index, card in
-                        Button {
-                            store.select(index)
-                            showToast("已切换到 \(card.name)")
-                        } label: {
-                            HStack {
-                                Text(card.name).foregroundColor(.primary)
-                                Spacer()
-                                if index == store.currentIndex {
-                                    Image(systemName: "checkmark")
-                                        .foregroundColor(Color(hex: 0x008069))
+                        HStack {
+                            Button {
+                                store.select(index)
+                                showToast("已切换到 \(card.name)")
+                            } label: {
+                                HStack {
+                                    Text(card.name).foregroundColor(.primary)
+                                    Spacer()
+                                    if index == store.currentIndex {
+                                        Image(systemName: "checkmark")
+                                            .foregroundColor(Color(hex: 0x008069))
+                                    }
                                 }
                             }
+                            Button {
+                                editing = card
+                            } label: {
+                                Image(systemName: "square.and.pencil")
+                                    .foregroundColor(Color(hex: 0x008069))
+                            }
+                            .buttonStyle(BorderlessButtonStyle())
                         }
                     }
                     .onDelete { offsets in
@@ -95,12 +104,23 @@ struct SettingsView: View {
             }
             .listStyle(InsetGroupedListStyle())
             .navigationBarTitle("设置", displayMode: .inline)
-            .navigationBarItems(trailing: Button("完成") {
-                presentation.wrappedValue.dismiss()
+            .navigationBarItems(trailing: HStack(spacing: 16) {
+                Button {
+                    editing = PersonaCard(name: "新角色", opening: "", anchors: [])
+                } label: {
+                    Image(systemName: "plus")
+                }
+                Button("完成") {
+                    presentation.wrappedValue.dismiss()
+                }
             })
             .sheet(item: $editing) { card in
                 PersonaEditor(card: card) { updated in
-                    store.update(updated)
+                    if store.cards.contains(where: { $0.id == updated.id }) {
+                        store.update(updated)
+                    } else {
+                        store.add(updated)
+                    }
                 }
             }
             .sheet(isPresented: $showOpening) {
