@@ -310,9 +310,16 @@ struct RootView: View {
         guard !text.isEmpty else { return }
         draft = ""
         sending = true
-        web.fillAndSend(text, delay: 0.5)
+        web.fillAndSend(text, delay: 0.4)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             sending = false
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
+            web.run("window.qixia ? String(window.qixia.__lastSendOk) : 'nil'") { result in
+                if let value = result as? String, value == "false" {
+                    self.showToast("没发出去，已自动打开网页输入框，手动按一下发送")
+                }
+            }
         }
     }
 

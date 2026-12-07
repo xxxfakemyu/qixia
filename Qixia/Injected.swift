@@ -19,7 +19,7 @@ enum Injected {
     return;
   }
 
-  var Q = { __qx: 1, __dark: false, __scale: 1.0, __hideChrome: true, __menu: null };
+  var Q = { __qx: 1, __dark: false, __scale: 1.0, __hideChrome: true, __menu: null, __sendBtn: null, __sending: false, __lastSendOk: null };
   var observer = null;
   var scheduled = false;
 
@@ -139,6 +139,7 @@ enum Injected {
   function hideChrome() {
     try {
       if (!Q.__hideChrome) {
+        Q.__sendBtn = null;
         var marked = document.querySelectorAll('[data-qx-hidden="1"], [data-qx-nocomposer="1"]');
         for (var i = 0; i < marked.length; i++) {
           marked[i].removeAttribute('data-qx-hidden');
@@ -161,6 +162,7 @@ enum Injected {
         }
       }
 
+      captureSendBtn();
       hideComposer();
 
       var imgs = document.querySelectorAll('img');
@@ -255,22 +257,68 @@ enum Injected {
     return v.trim().length === 0 || v !== text;
   }
 
-  Q.send = function () {
-    var box = inputBox();
-    if (!box) return false;
-    var text = box.tagName === 'TEXTAREA' ? (box.value || '') : (box.textContent || '');
-    var cands = composerButtons();
-    if (cands.length) {
-      cands[0].el.click();
-      setTimeout(function () {
-        if (!clearCheck(text)) {
-          var el = inputBox();
-          if (el) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+  function valueOf(el) {
+    return el ? ((el.tagName === 'TEXTAREA' ? el.value : el.textContent) || '') : '';
+  }
+
+  function captureSendBtn() {
+    if (Q.__sendBtn && document.contains(Q.__sendBtn)) return;
+    var list = composerButtons();
+    Q.__sendBtn = list.length ? list[0].el : null;
+  }
+
+  function press(el) {
+    if (!el) return;
+    var types = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'];
+    for (var i = 0; i < types.length; i++) {
+      try {
+        var ev;
+        if (types[i].indexOf('pointer') === 0 && window.PointerEvent) {
+          ev = new PointerEvent(types[i], { bubbles: true, cancelable: true, pointerType: 'mouse', isPrimary: true });
+        } else {
+          ev = new MouseEvent(types[i], { bubbles: true, cancelable: true });
         }
-      }, 320);
-      return true;
+        el.dispatchEvent(ev);
+      } catch (err) {}
     }
-    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+    try { if (typeof el.click === 'function') el.click(); } catch (err) {}
+  }
+
+  Q.send = function () {
+    if (Q.__sending) return false;
+    var box = inputBox();
+    if (!box) { Q.__lastSendOk = false; return false; }
+    var before = valueOf(box);
+    if (before.trim() === '') { Q.__lastSendOk = false; return false; }
+    Q.__sending = true;
+    var tries = 0;
+
+    function finish(ok) {
+      Q.__sending = false;
+      Q.__lastSendOk = ok;
+      if (!ok) {
+        try { Q.setHideChrome(false); } catch (e) {}
+      }
+    }
+
+    function step() {
+      var now = valueOf(inputBox());
+      if (now.trim() === '' && before.trim() !== '') { finish(true); return; }
+      if (tries <= 2) {
+        if (!Q.__sendBtn || !document.contains(Q.__sendBtn)) { Q.__sendBtn = null; captureSendBtn(); }
+        press(Q.__sendBtn);
+      } else if (tries <= 3) {
+        var el = inputBox();
+        if (el) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+      } else {
+        finish(false);
+        return;
+      }
+      tries++;
+      setTimeout(step, 420);
+    }
+
+    step();
     return true;
   };
 
@@ -352,6 +400,8 @@ enum Injected {
       hasInput: !!inputBox(),
       bubbles: document.querySelectorAll('.qx-bubble').length,
       menu: Q.__menu ? 'yes' : 'no',
+      sendBtn: Q.__sendBtn ? (Q.__sendBtn.tagName + '.' + String(Q.__sendBtn.className || '').slice(0, 30)) : 'none',
+      inputValue: valueOf(inputBox()).length,
       errors: (window.__qxErrors || []).slice(0, 10),
       ua: navigator.userAgent
     }, null, 1);
@@ -365,6 +415,7 @@ enum Injected {
 
   document.addEventListener('keydown', function (e) {
     if (!Q.__hideChrome) return;
+    if (Q.__sending) return;
     if (e.key === 'Enter' && !e.shiftKey && e.target && e.target.tagName === 'TEXTAREA') {
       e.preventDefault();
       Q.send();
